@@ -1,0 +1,419 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>银河星空</title>
+    <style>
+        /* 基础重置 */
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        /* 禁止滚动条 */
+        html, body {
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+        }
+
+        body {
+            /* 黑色星空背景 */
+            background: #000;
+            /* 居中展示 */
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            /* 禁止文本选择 */
+            user-select: none;
+            -webkit-user-select: none;
+            -webkit-touch-callout: none;
+        }
+
+        /* Canvas 样式 */
+        #starCanvas {
+            display: block;
+            /* 确保 canvas 不影响布局 */
+            position: absolute;
+            top: 0;
+            left: 0;
+        }
+
+        /* 提示文字 */
+        .hint {
+            position: fixed;
+            bottom: 30px;
+            left: 50%;
+            transform: translateX(-50%);
+            color: rgba(255, 255, 255, 0.4);
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            font-size: 14px;
+            letter-spacing: 2px;
+            z-index: 10;
+            pointer-events: none;
+            animation: fadeHint 3s ease-in-out infinite;
+        }
+
+        @keyframes fadeHint {
+            0%, 100% { opacity: 0.3; }
+            50% { opacity: 0.6; }
+        }
+    </style>
+</head>
+<body>
+    <canvas id="starCanvas"></canvas>
+    <div class="hint">长按屏幕探索星空</div>
+
+    <script>
+        // ==================== 星空渲染模块 ====================
+        class StarField {
+            constructor(canvas) {
+                this.canvas = canvas;
+                this.ctx = canvas.getContext('2d');
+                this.stars = [];
+                this.starCount = 1500; // 星星数量
+                this.time = 0;
+                
+                this.init();
+            }
+
+            init() {
+                this.resize();
+                this.createStars();
+                this.animate();
+            }
+
+            // 适配屏幕尺寸
+            resize() {
+                this.canvas.width = window.innerWidth;
+                this.canvas.height = window.innerHeight;
+                this.centerX = this.canvas.width / 2;
+                this.centerY = this.canvas.height / 2;
+            }
+
+            // 创建星星 - 模拟银河分布
+            createStars() {
+                this.stars = [];
+                
+                for (let i = 0; i < this.starCount; i++) {
+                    // 银河分布：中心区域更密集，边缘稀疏
+                    const angle = Math.random() * Math.PI * 2;
+                    const radius = this.getGalaxyRadius();
+                    
+                    const x = this.centerX + Math.cos(angle) * radius;
+                    const y = this.centerY + Math.sin(angle) * radius;
+                    
+                    // 基础亮度随机
+                    const baseBrightness = 0.3 + Math.random() * 0.7;
+                    
+                    this.stars.push({
+                        x: x,
+                        y: y,
+                        baseX: x, // 原始位置
+                        baseY: y,
+                        radius: this.getStarSize(), // 星星大小
+                        baseBrightness: baseBrightness,
+                        brightness: baseBrightness,
+                        twinkleSpeed: 0.01 + Math.random() * 0.03, // 闪烁速度
+                        twinkleOffset: Math.random() * Math.PI * 2, // 闪烁相位偏移
+                        color: this.getStarColor(), // 星星颜色
+                        // 移动相关
+                        vx: 0,
+                        vy: 0,
+                        angle: angle,
+                        orbitRadius: radius
+                    });
+                }
+            }
+
+            // 银河半径分布算法
+            getGalaxyRadius() {
+                const maxRadius = Math.min(this.canvas.width, this.canvas.height) * 0.6;
+                const random = Math.random();
+                
+                // 模拟银河：中间密集，边缘稀疏
+                if (random < 0.6) {
+                    return Math.pow(Math.random(), 2) * maxRadius * 0.3;
+                } else if (random < 0.85) {
+                    return maxRadius * 0.3 + Math.pow(Math.random(), 1.5) * maxRadius * 0.3;
+                } else {
+                    return maxRadius * 0.6 + Math.random() * maxRadius * 0.4;
+                }
+            }
+
+            // 星星大小随机
+            getStarSize() {
+                const random = Math.random();
+                if (random < 0.7) {
+                    return 0.5 + Math.random() * 0.5; // 小星星
+                } else if (random < 0.9) {
+                    return 1 + Math.random() * 1; // 中等星星
+                } else {
+                    return 2 + Math.random() * 2; // 大星星
+                }
+            }
+
+            // 星星颜色：大部分白色，少量蓝/黄色
+            getStarColor() {
+                const random = Math.random();
+                if (random < 0.7) {
+                    return { r: 255, g: 255, b: 255 }; // 白色
+                } else if (random < 0.85) {
+                    return { r: 200 + Math.random() * 55, g: 220 + Math.random() * 35, b: 255 }; // 蓝白色
+                } else if (random < 0.95) {
+                    return { r: 255, g: 240 + Math.random() * 15, b: 200 + Math.random() * 55 }; // 黄白色
+                } else {
+                    return { r: 255, g: 200 + Math.random() * 55, b: 180 + Math.random() * 40 }; // 橙色
+                }
+            }
+
+            // 更新星星状态（呼吸闪烁）
+            updateStars() {
+                this.time += 0.016;
+                
+                this.stars.forEach(star => {
+                    // 呼吸闪烁效果：使用正弦波模拟
+                    const twinkle = Math.sin(this.time * star.twinkleSpeed + star.twinkleOffset);
+                    star.brightness = star.baseBrightness * (0.6 + twinkle * 0.4);
+                });
+            }
+
+            // 渲染所有星星
+            render() {
+                // 清除画布
+                this.ctx.fillStyle = 'rgba(0, 0, 0, 0.15)'; // 拖尾效果
+                this.ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
+                
+                this.stars.forEach(star => {
+                    this.renderStar(star);
+                });
+                
+                // 渲染银河星云背景
+                this.renderGalaxyNebula();
+            }
+
+            // 渲染单颗星星
+            renderStar(star) {
+                const { x, y, radius, brightness, color } = star;
+                
+                this.ctx.beginPath();
+                
+                // 径向渐变发光效果
+                const gradient = this.ctx.createRadialGradient(x, y, 0, x, y, radius * 3);
+                gradient.addColorStop(0, `rgba(${color.r}, ${color.g}, ${color.b}, ${brightness})`);
+                gradient.addColorStop(0.5, `rgba(${color.r}, ${color.g}, ${color.b}, ${brightness * 0.3})`);
+                gradient.addColorStop(1, 'rgba(0, 0, 0, 0)');
+                
+                this.ctx.fillStyle = gradient;
+                this.ctx.arc(x, y, radius * 3, 0, Math.PI * 2);
+                this.ctx.fill();
+                
+                // 星星核心
+                this.ctx.beginPath();
+                this.ctx.fillStyle = `rgba(${color.r}, ${color.g}, ${color.b}, ${Math.min(brightness * 1.5, 1)})`;
+                this.ctx.arc(x, y, radius, 0, Math.PI * 2);
+                this.ctx.fill();
+            }
+
+            // 渲染银河星云背景
+            renderGalaxyNebula() {
+                const gradient = this.ctx.createRadialGradient(
+                    this.centerX, this.centerY, 0,
+                    this.centerX, this.centerY, Math.min(this.canvas.width, this.canvas.height) * 0.5
+                );
+                gradient.addColorStop(0, 'rgba(100, 120, 200, 0.03)');
+                gradient.addColorStop(0.5, 'rgba(80, 100, 180, 0.02)');
+                gradient.addColorStop(1, 'rgba(0, 0, 0, 0)');
+                
+                this.ctx.fillStyle = gradient;
+                this.ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
+            }
+
+            // 动画循环
+            animate() {
+                this.updateStars();
+                this.render();
+                requestAnimationFrame(() => this.animate());
+            }
+        }
+
+        // ==================== 速度管理模块 ====================
+        class VelocityManager {
+            constructor() {
+                this.currentSpeed = 0;
+                this.maxSpeed = 1.5; // 增加最大速度，让旋转更明显
+                this.acceleration = 0.02;
+                this.deceleration = 0.04;
+                this.isActive = false;
+            }
+
+            // 开始加速
+            start() {
+                this.isActive = true;
+            }
+
+            // 开始减速
+            stop() {
+                this.isActive = false;
+            }
+
+            // 更新速度
+            update() {
+                if (this.isActive) {
+                    // 加速
+                    this.currentSpeed = Math.min(this.currentSpeed + this.acceleration, this.maxSpeed);
+                } else {
+                    // 减速
+                    this.currentSpeed = Math.max(this.currentSpeed - this.deceleration, 0);
+                }
+                return this.currentSpeed;
+            }
+
+            // 重置速度
+            reset() {
+                this.currentSpeed = 0;
+                this.isActive = false;
+            }
+        }
+
+        // ==================== 交互控制模块 ====================
+        class InteractionController {
+            constructor(starField, velocityManager) {
+                this.starField = starField;
+                this.velocityManager = velocityManager;
+                this.isPressed = false;
+                this.moveAngle = 0;
+                
+                this.init();
+            }
+
+            init() {
+                // 鼠标事件
+                this.starField.canvas.addEventListener('mousedown', (e) => this.onPress(e.clientX, e.clientY));
+                this.starField.canvas.addEventListener('mousemove', (e) => this.onMove(e.clientX, e.clientY));
+                this.starField.canvas.addEventListener('mouseup', () => this.onRelease());
+                this.starField.canvas.addEventListener('mouseleave', () => this.onRelease());
+                
+                // 触摸事件
+                this.starField.canvas.addEventListener('touchstart', (e) => {
+                    e.preventDefault();
+                    const touch = e.touches[0];
+                    this.onPress(touch.clientX, touch.clientY);
+                }, { passive: false });
+                
+                this.starField.canvas.addEventListener('touchmove', (e) => {
+                    e.preventDefault();
+                    const touch = e.touches[0];
+                    this.onMove(touch.clientX, touch.clientY);
+                }, { passive: false });
+                
+                this.starField.canvas.addEventListener('touchend', () => this.onRelease());
+                this.starField.canvas.addEventListener('touchcancel', () => this.onRelease());
+                
+                // 窗口大小变化
+                window.addEventListener('resize', () => this.onResize());
+                
+                // 开始交互动画循环
+                this.interactionLoop();
+            }
+
+            // 按下事件
+            onPress(x, y) {
+                this.isPressed = true;
+                this.velocityManager.start();
+                this.updateMoveAngle(x, y);
+            }
+
+            // 移动事件
+            onMove(x, y) {
+                if (this.isPressed) {
+                    this.updateMoveAngle(x, y);
+                }
+            }
+
+            // 释放事件
+            onRelease() {
+                this.isPressed = false;
+                this.velocityManager.stop();
+            }
+
+            // 更新移动角度（基于画布中心和触摸点）
+            updateMoveAngle(x, y) {
+                const dx = x - this.starField.centerX;
+                const dy = y - this.starField.centerY;
+                this.moveAngle = Math.atan2(dy, dx);
+                
+                // 根据触摸点到中心的距离调整旋转方向
+                const distance = Math.sqrt(dx * dx + dy * dy);
+                const normalizedDistance = Math.min(distance / 200, 1);
+                
+                // 触摸在中心区域时顺时针，边缘时逆时针
+                this.rotationDirection = normalizedDistance < 0.5 ? 1 : -1;
+            }
+
+            // 窗口大小变化
+            onResize() {
+                this.starField.resize();
+                this.starField.createStars();
+            }
+
+            // 交互动画循环
+            interactionLoop() {
+                const speed = this.velocityManager.update();
+                
+                if (speed > 0) {
+                    this.moveStars(speed);
+                }
+                
+                requestAnimationFrame(() => this.interactionLoop());
+            }
+
+            // 移动星星 - 银河旋转效果
+            moveStars(speed) {
+                // 默认旋转方向（如果未设置）
+                const direction = this.rotationDirection || 1;
+                
+                this.starField.stars.forEach(star => {
+                    // 银河自转规则：内侧星星旋转快，外侧慢
+                    const distanceFactor = Math.max(0.3, 1 - star.orbitRadius / 500);
+                    const actualSpeed = speed * distanceFactor * 0.02 * direction;
+                    
+                    // 更新星星的轨道角度，实现绕中心旋转
+                    star.angle += actualSpeed;
+                    
+                    // 计算新位置（基于极坐标）
+                    star.x = this.starField.centerX + Math.cos(star.angle) * star.orbitRadius;
+                    star.y = this.starField.centerY + Math.sin(star.angle) * star.orbitRadius;
+                    
+                    // 添加轻微的径向移动，增强层次感（根据触摸角度）
+                    const radialMove = Math.sin(this.moveAngle - star.angle) * speed * distanceFactor * 1.5;
+                    star.orbitRadius += radialMove * 0.05;
+                    
+                    // 保持轨道半径在合理范围内
+                    const maxRadius = Math.min(this.starField.canvas.width, this.starField.canvas.height) * 0.8;
+                    star.orbitRadius = Math.max(10, Math.min(star.orbitRadius, maxRadius));
+                });
+            }
+        }
+
+        // ==================== 应用初始化 ====================
+        function initApp() {
+            const canvas = document.getElementById('starCanvas');
+            
+            // 创建各模块实例
+            const starField = new StarField(canvas);
+            const velocityManager = new VelocityManager();
+            const interactionController = new InteractionController(starField, velocityManager);
+        }
+
+        // 页面加载完成后初始化
+        if (document.readyState === 'loading') {
+            document.addEventListener('DOMContentLoaded', initApp);
+        } else {
+            initApp();
+        }
+    </script>
+</body>
+</html>
